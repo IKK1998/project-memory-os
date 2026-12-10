@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "project_name": "project-memory-os",
+  "mode": "software-general",
+  "allow_public_remotes": true,
+  "allowed_remotes": [
+    "git@github.com:IKK1998/project-memory-os.git"
+  ],
+  "remote_workspace": "",
+  "max_file_mb": 25,
+  "forbidden_exts": [
+    ".sqlite",
+    ".db",
+    ".pem",
+    ".key",
+    ".p12",
+    ".pfx",
+    ".secret"
+  ],
+  "forbidden_suffixes": []
+}

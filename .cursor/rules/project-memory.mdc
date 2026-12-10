@@ -1,0 +1,10 @@
+---
+description: Project Memory OS constitution and handoff protocol for project-memory-os
+globs:
+alwaysApply: true
+---
+
+Follow `AGENTS.md` as the single source of truth for `project-memory-os` rules and boundaries.
+- Before major work, inspect `docs/handoff/CURRENT.md` and `docs/handoff/TASKS.md`.
+- Record key technical or analytical decisions via `python3 scripts/new_adr.py --title "..."`.
+- Run `python3 scripts/sync_index.py` before committing to ensure zero broken Markdown links.

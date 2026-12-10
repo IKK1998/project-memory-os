@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Config-driven Git pre-commit guard (Project Memory OS)."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+SECRET_CONTENT_PATTERNS = [
+    re.compile(rb"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"),
+    re.compile(rb"\bghp_[A-Za-z0-9]{20,}\b"),
+    re.compile(rb"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
+    re.compile(rb"\bsk-(?:proj-|live-|ant-)?[A-Za-z0-9_-]{24,}\b"),
+    re.compile(rb"\bAIza[0-9A-Za-z_-]{35}\b"),
+    re.compile(rb"\bAKIA[0-9A-Z]{16}\b"),
+]
+
+FORBIDDEN_BASENAMES = {".env", "auth.json", "id_rsa", "id_ed25519", "id_ecdsa"}
+FORBIDDEN_PATH_PARTS = {"archive", ".claude", ".codex", ".gemini", ".venv", "venv", "__pycache__"}
+
+
+def run_git(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", *args], cwd=ROOT, text=True, capture_output=True, check=False)
+
+
+def load_config() -> dict:
+    cfg_path = ROOT / ".project_memory.json"
+    if cfg_path.is_file():
+        return json.loads(cfg_path.read_text(encoding="utf-8"))
+    return {
+        "mode": "software-general",
+        "allow_public_remotes": True,
+        "allowed_remotes": [],
+        "max_file_mb": 25,
+        "forbidden_exts": [".sqlite", ".db", ".pem", ".key", ".p12", ".pfx", ".secret"],
+        "forbidden_suffixes": [],
+    }
+
+
+def check_remotes(cfg: dict) -> list[str]:
+    if cfg.get("allow_public_remotes", True):
+        return []
+    allowed = set(cfg.get("allowed_remotes", []))
+    extra = os.environ.get("PMOS_ALLOW_REMOTE", "").strip()
+    if extra:
+        allowed.add(extra)
+    errors: list[str] = []
+    proc = run_git("remote", "-v")
+    seen: set[tuple[str, str]] = set()
+    for line in proc.stdout.splitlines():
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        name, url = parts[0], parts[1]
+        if (name, url) in seen:
+            continue
+        seen.add((name, url))
+        low = url.lower()
+        if allowed:
+            if url not in allowed:
+                errors.append(f"Unauthorized remote `{name} -> {url}` (not in .project_memory.json allowed_remotes).")
+        elif any(h in low for h in ("github.com", "gitlab.com", "bitbucket.org", "gitee.com", "http://", "https://")):
+            errors.append(f"Private-mode policy blocks public/HTTP(S) remote `{name} -> {url}`.")
+    return errors
+
+
+def check_staged_files(cfg: dict) -> list[str]:
+    errors: list[str] = []
+    max_bytes = int(float(cfg.get("max_file_mb", 10)) * 1024 * 1024)
+    forb_exts = {e.lower() for e in cfg.get("forbidden_exts", [])}
+    forb_sufs = tuple(s.lower() for s in cfg.get("forbidden_suffixes", []))
+
+    proc = run_git("diff", "--cached", "--name-only", "--diff-filter=ACM", "-z")
+    files = [f for f in proc.stdout.split("\0") if f]
+    for rel in files:
+        p = Path(rel)
+        low_name = p.name.lower()
+        low_rel = rel.lower()
+
+        if any(part in FORBIDDEN_PATH_PARTS for part in p.parts):
+            errors.append(f"Forbidden directory in staged path: `{rel}`")
+            continue
+        if low_name in FORBIDDEN_BASENAMES or low_name.startswith(".env."):
+            errors.append(f"Forbidden secret/credential filename: `{rel}`")
+            continue
+        if p.suffix.lower() in forb_exts or any(low_rel.endswith(suf) for suf in forb_sufs):
+            errors.append(f"Forbidden file type/extension: `{rel}`")
+            continue
+
+        full = ROOT / rel
+        if not full.is_file():
+            continue
+        size = full.stat().st_size
+        if size > max_bytes:
+            errors.append(
+                f"File exceeds {cfg.get('max_file_mb', 10)} MB limit: `{rel}` ({size / (1024*1024):.2f} MB)"
+            )
+            continue
+
+        if size <= 2 * 1024 * 1024 and p.suffix.lower() not in {".pdf", ".png", ".jpg", ".jpeg"}:
+            blob = full.read_bytes()
+            if b"\x00" not in blob[:4096]:
+                for pat in SECRET_CONTENT_PATTERNS:
+                    if pat.search(blob):
+                        errors.append(f"Potential secret/private key detected inside `{rel}`")
+                        break
+    return errors
+
+
+def main() -> int:
+    cfg = load_config()
+    errors = check_remotes(cfg) + check_staged_files(cfg)
+    if errors:
+        print("\n[PRE-COMMIT BLOCKED] Project Memory OS safety check failed:")
+        for err in errors:
+            print(f"  - {err}")
+        return 1
+
+    sync_script = ROOT / "scripts" / "sync_index.py"
+    if sync_script.is_file():
+        res = subprocess.run([sys.executable, str(sync_script)], cwd=ROOT, text=True, capture_output=True, check=False)
+        if res.returncode != 0:
+            print("\n[PRE-COMMIT BLOCKED] scripts/sync_index.py failed:")
+            print(res.stdout)
+            print(res.stderr)
+            return 1
+        adr_idx = "docs/decisions/INDEX.md"
+        if (ROOT / adr_idx).is_file():
+            diff_idx = run_git("diff", "--name-only", adr_idx)
+            if diff_idx.stdout.strip():
+                run_git("add", adr_idx)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

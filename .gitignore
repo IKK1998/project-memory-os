@@ -1,0 +1,41 @@
+# Python packaging & caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+env/
+
+# OS & editors
+.DS_Store
+*.swp
+*.swo
+*~
+~$*
+
+# Project Memory OS guardrails
+archive/
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.secret
+auth.json
+credentials*.json
+.claude/
+.codex/
+.gemini/
+*.sqlite
+*.sqlite-*
+*.db
+graphify-out/
+
+# --- Project Memory OS Guardrails ---
+.conda/

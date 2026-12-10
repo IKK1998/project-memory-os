@@ -1,0 +1,60 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "project-memory-os"
+version = "1.0.0"
+description = "Zero-dependency, Git-backed project memory, cross-machine handoff, ADR log, and multi-agent control plane (AGENTS.md + SKILL.md)."
+readme = "README.md"
+license = {text = "MIT"}
+authors = [
+  {name = "IKK1998"},
+]
+requires-python = ">=3.9"
+keywords = [
+  "agents-md",
+  "ai-agents",
+  "coding-agents",
+  "project-memory",
+  "handoff",
+  "adr",
+  "git-hooks",
+  "multi-machine",
+  "reproducible-research",
+  "developer-tools",
+]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Software Development :: Documentation",
+  "Topic :: Software Development :: Version Control :: Git",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/IKK1998/project-memory-os"
+Repository = "https://github.com/IKK1998/project-memory-os"
+Issues = "https://github.com/IKK1998/project-memory-os/issues"
+
+[project.scripts]
+pmos = "project_memory_os.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+project_memory_os = ["skill_data/*.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
